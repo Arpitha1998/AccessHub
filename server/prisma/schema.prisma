@@ -1,0 +1,241 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ==========================================
+// 1. USER
+// ==========================================
+
+model User {
+  id                    String    @id @default(cuid()) @db.VarChar(36)
+  fullName              String    @db.VarChar(150)
+  email                 String    @unique @db.VarChar(191)
+  phone                 String    @unique @db.VarChar(32)
+  passwordHash          String    @db.VarChar(255)
+
+  roleId                String    @db.VarChar(36)
+  role                  Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  emailVerifiedAt       DateTime?
+  phoneVerifiedAt       DateTime?
+
+  isActive              Boolean   @default(true)
+  status                String    @default("PENDING_VERIFICATION") @db.VarChar(40)
+
+  failedLoginAttempts   Int       @default(0)
+  lockedUntil           DateTime?
+
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  sessions              Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  phoneVerificationOTPs PhoneVerificationOTP[]
+  passwordResetTokens   PasswordResetToken[]
+
+  @@index([roleId])
+  @@index([status])
+  @@map("users")
+}
+
+// ==========================================
+// 2. ROLE
+// ==========================================
+
+model Role {
+  id          String           @id @default(cuid()) @db.VarChar(36)
+  name        String           @unique @db.VarChar(32)
+  description String?          @db.VarChar(255)
+  isSystem    Boolean          @default(false)
+
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+// ==========================================
+// 3. PERMISSION
+// ==========================================
+
+model Permission {
+  id          String           @id @default(cuid()) @db.VarChar(36)
+  key         String           @unique @db.VarChar(100)
+  description String?          @db.VarChar(255)
+
+  createdAt   DateTime         @default(now())
+
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+// ==========================================
+// 4. ROLE PERMISSIONS
+// ==========================================
+
+model RolePermission {
+  roleId       String     @db.VarChar(36)
+  permissionId String     @db.VarChar(36)
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime   @default(now())
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+// ==========================================
+// 5. SESSION
+// ==========================================
+
+model Session {
+  id             String    @id @default(cuid()) @db.VarChar(36)
+  userId         String    @db.VarChar(36)
+
+  tokenHash      String    @unique @db.Char(64)
+  csrfTokenHash  String?   @db.Char(64)
+
+  ipAddress      String?   @db.VarChar(45)
+  userAgent      String?   @db.VarChar(500)
+
+  expiresAt      DateTime
+  lastActivityAt DateTime  @default(now())
+  revokedAt      DateTime?
+
+  createdAt      DateTime  @default(now())
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("sessions")
+}
+
+// ==========================================
+// 6. EMAIL VERIFICATION TOKEN
+// ==========================================
+
+model EmailVerificationToken {
+  id         String    @id @default(cuid()) @db.VarChar(36)
+  userId     String    @db.VarChar(36)
+
+  tokenHash  String    @unique @db.Char(64)
+
+  expiresAt  DateTime
+  consumedAt DateTime?
+
+  createdAt  DateTime  @default(now())
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
+}
+
+// ==========================================
+// 7. PHONE VERIFICATION OTP
+// ==========================================
+
+model PhoneVerificationOTP {
+  id           String    @id @default(cuid()) @db.VarChar(36)
+  userId       String    @db.VarChar(36)
+
+  otpHash      String    @db.VarChar(255)
+  phoneNumber  String    @db.VarChar(32)
+
+  attempts     Int       @default(0)
+  expiresAt    DateTime
+  verifiedAt   DateTime?
+  consumedAt   DateTime?
+
+  createdAt    DateTime  @default(now())
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([phoneNumber])
+  @@index([expiresAt])
+  @@map("phone_verification_otps")
+}
+
+// ==========================================
+// 8. PASSWORD RESET TOKEN
+// ==========================================
+
+model PasswordResetToken {
+  id         String    @id @default(cuid()) @db.VarChar(36)
+  userId     String    @db.VarChar(36)
+
+  tokenHash  String    @unique @db.Char(64)
+
+  expiresAt  DateTime
+  usedAt     DateTime?
+
+  createdAt  DateTime  @default(now())
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+// ==========================================
+// 9. INITIAL SETUP STATE
+// ==========================================
+
+model InitialSetupState {
+  id                 Int       @id @default(1)
+
+  superAdminCreated  Boolean   @default(false)
+  superAdminUserId   String?   @unique @db.VarChar(36)
+
+  setupCompletedAt   DateTime?
+
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@map("initial_setup_state")
+}
+
+// ==========================================
+// 10. PLAN
+// ==========================================
+
+model Plan {
+  id             String   @id @default(cuid()) @db.VarChar(36)
+  name           String   @unique @db.VarChar(100)
+  description    String?  @db.VarChar(500)
+
+  price          Decimal  @db.Decimal(10, 2)
+  billingCycle   String   @db.VarChar(20)
+
+  userLimit      Int
+  storageLimitGb Int
+
+  features       Json
+
+  status         String   @default("ACTIVE") @db.VarChar(20)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+  @@index([billingCycle])
+  @@map("plans")
+}
